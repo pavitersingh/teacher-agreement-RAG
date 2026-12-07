@@ -35,40 +35,63 @@ def setup_vector_db():
     return db, cover_text
 
 vector_db, cover_text = setup_vector_db()
-llm = ChatGroq(model="openai/gpt-oss-20b", temperature=0)
+
+# max_tokens=4096 prevents reasoning models from returning blank answers
+llm = ChatGroq(model="openai/gpt-oss-20b", temperature=0, max_tokens=4096)
+
+def expand_queries(question: str) -> list[str]:
+    expansion_prompt = (
+        "Convert the user's question about a Quebec Teacher Collective Agreement into 3 short search queries "
+        "using formal agreement terms (e.g., replace 'mat leave' with 'maternity leave benefits', "
+        "'travel benefit' with 'outings transportation expenses dependent spouse'). "
+        "Return ONLY the 3 queries, one per line, with no numbering or bullets.\n\n"
+        f"User question: {question}"
+    )
+    res = llm.invoke(expansion_prompt)
+    queries = [q.strip() for q in res.content.splitlines() if q.strip()]
+    return [question] + queries[:3]
 
 user_query = st.text_input("Ask a question about the 2023–2028 Teacher Agreement:")
 
 if user_query:
-    with st.spinner("Searching and generating answer..."):
-        # MMR retrieves diverse chunks across the whole 300+ page agreement
-        rel_chunks = vector_db.max_marginal_relevance_search(
-            user_query, k=8, fetch_k=25
-        )
+    with st.spinner("Searching clauses and generating answer..."):
+        search_queries = expand_queries(user_query)
+
+        # Retrieve chunks across all expanded queries and deduplicate
+        seen = set()
+        rel_chunks = []
+        for q in search_queries:
+            for chunk in vector_db.similarity_search(q, k=4):
+                key = (chunk.metadata.get("page", 0), chunk.page_content[:100])
+                if key not in seen:
+                    seen.add(key)
+                    rel_chunks.append(chunk)
 
         retrieved_context = "\n\n".join(
             [f"[Page {chunk.metadata.get('page', 0) + 1}]: {chunk.page_content}" for chunk in rel_chunks]
         )
-
-        # Always include Page 1 (Cover/Title) so the LLM knows the overall document scope
         full_context = f"[Page 1 - Cover/Title Page]:\n{cover_text}\n\n{retrieved_context}"
 
         prompt = (
-            "You are a precise assistant for a Quebec Teacher Collective Agreement (2023–2028). "
-            "If the user refers to 'the policy' or 'the document', treat it as referring to this collective agreement as a whole, "
-            "unless they ask about a specific provision.\n"
+            "You are a precise assistant for the Cree School Board Teacher Collective Agreement (2023–2028). "
+            "If the user refers to 'the policy' or 'the document', treat it as this collective agreement.\n"
             "Answer strictly based on the context below. Always cite the exact Page number and Clause number "
-            "(e.g., Clause 10-3.02, Page 198) for every fact.\n\n"
+            "(e.g., Clause 12-4.02, Page 228) for every fact. If multiple clauses interact (for example, "
+            "maternity leave rules and outing/travel rules), explain how they combine.\n\n"
             f"Context:\n{full_context}\n\n"
             f"Question: {user_query}"
         )
         response = llm.invoke(prompt)
-        st.write("### Answer")
-        st.write(response.content)
 
-        with st.expander("View Retrieved Context Chunks"):
-            st.markdown("**Cover Context (Page 1):**")
-            st.text(cover_text)
+        st.write("### Answer")
+        if response.content:
+            st.write(response.content)
+        else:
+            st.warning("The model returned an empty response. Try rephrasing or asking a more specific question.")
+
+        with st.expander("View Search Queries & Retrieved Context Chunks"):
+            st.markdown("**Generated Search Queries:**")
+            st.write(search_queries)
             for i, chunk in enumerate(rel_chunks, 1):
                 st.markdown(f"**Chunk {i} (Page {chunk.metadata.get('page', 0) + 1}):**")
                 st.text(chunk.page_content)
