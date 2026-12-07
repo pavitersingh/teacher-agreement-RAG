@@ -26,7 +26,7 @@ def setup_vector_db():
 vector_db = setup_vector_db()
 llm = ChatGroq(model="openai/gpt-oss-20b", temperature=0)
 
-user_query = st.text_input("Ask a question about NovaSphere:")
+user_query = st.text_input("Ask a question about Policy:")
 
 if user_query:
     with st.spinner("Searching and generating answer..."):
