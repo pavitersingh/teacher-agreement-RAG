@@ -14,6 +14,10 @@ PDF_PATH = BASE_DIR / "NovaS.pdf"
 
 st.title("NovaSphere PDF Assistant")
 
+if st.sidebar.button("Rebuild Vector DB"):
+    st.cache_resource.clear()
+    st.rerun()
+
 @st.cache_resource
 def setup_vector_db():
     text_data = PyPDFLoader(str(PDF_PATH)).load()
@@ -26,11 +30,11 @@ def setup_vector_db():
 vector_db = setup_vector_db()
 llm = ChatGroq(model="openai/gpt-oss-20b", temperature=0)
 
-user_query = st.text_input("Ask a question about Policy:")
+user_query = st.text_input("Ask a question about the document:")
 
 if user_query:
     with st.spinner("Searching and generating answer..."):
-        rel_chunks = vector_db.similarity_search(user_query, k=10)
+        rel_chunks = vector_db.similarity_search(user_query, k=6)
         context = "\n\n".join([chunk.page_content for chunk in rel_chunks])
 
         prompt = (
@@ -41,3 +45,8 @@ if user_query:
         response = llm.invoke(prompt)
         st.write("### Answer")
         st.write(response.content)
+
+        with st.expander("View Retrieved Context Chunks"):
+            for i, chunk in enumerate(rel_chunks, 1):
+                st.markdown(f"**Chunk {i} (Page {chunk.metadata.get('page', '?')}):**")
+                st.text(chunk.page_content)
