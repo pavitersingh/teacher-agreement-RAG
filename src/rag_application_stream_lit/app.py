@@ -9,10 +9,11 @@ from langchain_community.vectorstores import Chroma
 
 load_dotenv()
 
+# Assumes agreement_2023_2028.pdf is in the exact same folder as app.py
 BASE_DIR = Path(__file__).resolve().parent
-PDF_PATH = BASE_DIR / "NovaS.pdf"
+PDF_PATH = BASE_DIR / "agreement_2023_2028.pdf"
 
-st.title("NovaSphere PDF Assistant")
+st.title("Teacher Agreement Assistant (2023–2028)")
 
 if st.sidebar.button("Rebuild Vector DB"):
     st.cache_resource.clear()
@@ -20,6 +21,10 @@ if st.sidebar.button("Rebuild Vector DB"):
 
 @st.cache_resource
 def setup_vector_db():
+    if not PDF_PATH.exists():
+        st.error(f"PDF not found at: {PDF_PATH}")
+        st.stop()
+
     text_data = PyPDFLoader(str(PDF_PATH)).load()
     chunks = RecursiveCharacterTextSplitter(
         chunk_size=1200, chunk_overlap=200
@@ -30,7 +35,7 @@ def setup_vector_db():
 vector_db = setup_vector_db()
 llm = ChatGroq(model="openai/gpt-oss-20b", temperature=0)
 
-user_query = st.text_input("Ask a question about the document:")
+user_query = st.text_input("Ask a question about the 2023–2028 Teacher Agreement:")
 
 if user_query:
     with st.spinner("Searching and generating answer..."):
