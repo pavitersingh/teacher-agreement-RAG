@@ -18,7 +18,7 @@ st.title("NovaSphere PDF Assistant")
 def setup_vector_db():
     text_data = PyPDFLoader(str(PDF_PATH)).load()
     chunks = RecursiveCharacterTextSplitter(
-        chunk_size=500, chunk_overlap=50
+        chunk_size=1200, chunk_overlap=200
     ).split_documents(text_data)
     embed_model = HuggingFaceEmbeddings(model_name="BAAI/bge-small-en-v1.5")
     return Chroma.from_documents(documents=chunks, embedding=embed_model)
@@ -30,7 +30,7 @@ user_query = st.text_input("Ask a question about Policy:")
 
 if user_query:
     with st.spinner("Searching and generating answer..."):
-        rel_chunks = vector_db.similarity_search(user_query, k=3)
+        rel_chunks = vector_db.similarity_search(user_query, k=10)
         context = "\n\n".join([chunk.page_content for chunk in rel_chunks])
 
         prompt = (
